@@ -9,7 +9,9 @@
 .DS_Store
 __pycache__/
 *.pyc
-# Private images (the optional logo, screenshots) stay on this machine and never go to the public repo.
-# The icon that is already tracked stays tracked; a new image would need git add -f on purpose.
+# Other images (screenshots, drafts) stay on this machine and never go to the public repo.
+# Only the two pictures that belong to the program are tracked: the icon and the logo.
 *.svg
 *.png
+!sparkTerminalIcon.svg
+!sparkTerminal_white.svg
