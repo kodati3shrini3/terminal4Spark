@@ -16,7 +16,7 @@ main() {  # everything runs inside a function, so bash has read the whole script
     local DESKTOP_DIR  # the Desktop folder
     DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"  # also works with translated folder names
     local DESKTOP_FILE="$DESKTOP_DIR/$APP.desktop"  # Desktop icon
-    local FILES=("sparkTerminal.py" "sparkTerminalIcon.svg" "uninstallSparkTerminal.sh" "LICENSE")  # files the installer copies
+    local FILES=("sparkTerminal.py" "sparkTerminalIcon.svg" "sparkTerminal_white.svg" "uninstallSparkTerminal.sh" "LICENSE" "LOGO-LICENSE.md")  # files the installer copies
     local DRY_RUN=0  # 1 = only show the actions
 
     while [ $# -gt 0 ]; do  # read the options

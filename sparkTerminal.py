@@ -364,7 +364,7 @@ def apply_tab_style():  # gives the tabs their box look; used only inside this p
         pass  # nothing else to do
 
 
-LOGO_NAME = "sparkTerminal_white.svg"  # file name of the optional logo (it stays on this machine and is never part of the repo)
+LOGO_NAME = "sparkTerminal_white.svg"  # file name of the logo that ships with the program (if it is missing, the normal title bar is used)
 LOGO_HEIGHT = 24  # height of the logo in pixels; the width follows the proportions of the file
 
 

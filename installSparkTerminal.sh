@@ -17,7 +17,7 @@ RECORD_FILE="$STATE_DIR/installPath"  # remembers where the program was installe
 MENU_FILE="$HOME/.local/share/applications/$APP.desktop"  # applications-menu entry
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"  # the Desktop folder (also works with translated names)
 DESKTOP_FILE="$DESKTOP_DIR/$APP.desktop"  # Desktop icon
-PROGRAM_FILES=("sparkTerminal.py" "sparkTerminalIcon.svg" "uninstallSparkTerminal.sh")  # files copied from the repo root (the uninstaller too)
+PROGRAM_FILES=("sparkTerminal.py" "sparkTerminalIcon.svg" "sparkTerminal_white.svg" "uninstallSparkTerminal.sh")  # files copied from the repo root (icon, logo and the uninstaller too)
 STAMP="$(date +%Y%m%d-%H%M%S)"  # time stamp for backup folder names
 
 DRY_RUN=0  # 1 = only show the actions
@@ -122,6 +122,7 @@ do_install() {  # copy the program, then create the launchers
     check_requirements  # stop early when software is missing
     for f in "${PROGRAM_FILES[@]}"; do [ -f "$SCRIPT_DIR/$f" ] || { say "Missing $SCRIPT_DIR/$f (run the installer from the repo's terminal folder)."; exit 1; }; done  # source files present
     [ -f "$REPO_DIR/LICENSE" ] || { say "Missing $REPO_DIR/LICENSE."; exit 1; }  # licence file present
+    [ -f "$REPO_DIR/LOGO-LICENSE.md" ] || { say "Missing $REPO_DIR/LOGO-LICENSE.md."; exit 1; }  # logo notice present
 
     local parent  # chosen parent folder
     parent="$(choose_parent)" || true  # Cancel in the picker is handled below
@@ -147,6 +148,7 @@ do_install() {  # copy the program, then create the launchers
     run mkdir -p "$target"  # create the program folder
     for f in "${PROGRAM_FILES[@]}"; do run cp "$SCRIPT_DIR/$f" "$target/$f"; done  # copy program and icon
     run cp "$REPO_DIR/LICENSE" "$target/LICENSE"  # copy the licence (MIT requires it with copies)
+    run cp "$REPO_DIR/LOGO-LICENSE.md" "$target/LOGO-LICENSE.md"  # copy the logo notice next to the logo
     run chmod 755 "$target/sparkTerminal.py" "$target/uninstallSparkTerminal.sh"  # make the program and the uninstaller runnable
     backup "$MENU_FILE"  # keep an existing menu entry as a backup
     write_desktop_entry "$MENU_FILE" "$target"  # new menu entry
