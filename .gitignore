@@ -1,0 +1,15 @@
+# Scratch and backup files stay local
+*.bak
+*.bak*
+*.orig
+*.log
+*.tmp
+*~
+*.swp
+.DS_Store
+__pycache__/
+*.pyc
+# Private images (the optional logo, screenshots) stay on this machine and never go to the public repo.
+# The icon that is already tracked stays tracked; a new image would need git add -f on purpose.
+*.svg
+*.png
