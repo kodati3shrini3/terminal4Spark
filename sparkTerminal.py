@@ -20,11 +20,12 @@ import time  # current date and time for the live preview
 import gi  # GObject introspection: lets Python use the GTK and VTE libraries
 
 gi.require_version("Gdk", "3.0")  # pin Gdk to 3.0 (matches GTK 3); without this PyGObject loads Gdk 4.0 first and GTK 3 fails
+gi.require_version("GdkPixbuf", "2.0")  # image loader for the optional logo
 gi.require_version("Gtk", "3.0")  # use GTK 3 (same toolkit as the ports widget)
 gi.require_version("Pango", "1.0")  # font descriptions (family and size)
 gi.require_version("Vte", "2.91")  # use VTE 2.91 (the terminal engine inside GNOME Terminal, 0.76 here)
 
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte  # Gio reads GNOME settings (it writes only the default terminal, when you press the button); the rest as named above
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Vte  # Gio reads GNOME settings (it writes only the default terminal, when you press the button); the rest as named above
 
 APP_TITLE = "sparkTerminal"  # window title shown in the title bar and the task bar
 SHELL = "/bin/bash"  # the shell started in each tab (bash, as agreed)
@@ -363,6 +364,24 @@ def apply_tab_style():  # gives the tabs their box look; used only inside this p
         pass  # nothing else to do
 
 
+LOGO_NAME = "sparkTerminal_white.svg"  # file name of the optional logo (it stays on this machine and is never part of the repo)
+LOGO_HEIGHT = 24  # height of the logo in pixels; the width follows the proportions of the file
+
+
+def load_logo_widget():  # the small logo as an image widget, or None when there is no usable logo file
+    folders = (os.path.dirname(os.path.realpath(__file__)), os.path.dirname(CONFIG_FILE))  # program folder first, then ~/.config/sparkTerminal
+    for folder in folders:  # try each place in turn
+        path = os.path.join(folder, LOGO_NAME)  # full path of the candidate file
+        if not os.path.isfile(path):  # nothing there
+            continue  # try the next place
+        try:  # a broken file must never stop the program
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, -1, LOGO_HEIGHT, True)  # scale to the height and keep the proportions
+        except GLib.Error:  # unreadable or unsupported file
+            continue  # try the next place
+        return Gtk.Image.new_from_pixbuf(pixbuf)  # the image widget
+    return None  # no logo: the program keeps the normal title bar
+
+
 def half_screen_rectangle(side):  # (x, y, width, height) of the left or right half of the usable area of the monitor under the mouse pointer
     display = Gdk.Display.get_default()  # connection to the screen
     pointer = display.get_default_seat().get_pointer()  # the mouse of the user
@@ -398,6 +417,18 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         icon_path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "sparkTerminalIcon.svg")  # icon file next to the program
         if os.path.isfile(icon_path):  # only when the icon was installed with the program
             self.set_icon_from_file(icon_path)  # show it in the title bar and the task bar
+        self.header = None  # becomes the program's own title bar when a logo file exists
+        try:  # a logo or GTK problem must never stop the program
+            logo = load_logo_widget()  # the small logo, or None
+            if logo is not None:  # only when a logo was found
+                header = Gtk.HeaderBar()  # a title bar drawn by the program, so the logo can sit at its left end
+                header.set_show_close_button(True)  # keeps the close, minimize and maximize buttons
+                header.set_title("")  # no title text in the middle: the logo already shows the name
+                header.pack_start(logo)  # logo at the left end of the title bar
+                self.set_titlebar(header)  # use it instead of the normal title bar
+                self.header = header  # remembered so that notices can change its title
+        except Exception:  # keep the normal title bar
+            self.header = None  # no own title bar
         self.tab_counter = 0  # counts tabs ever opened, used for default names and file names
         self.tabs = {}  # per tab (keyed by its scroll area): terminal widget, settings, prompt file
         self.defaults = load_defaults()  # program defaults for new tabs
@@ -855,14 +886,19 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         except Exception:  # never let the copy feature break the terminal
             pass  # ignore the problem
 
+    def show_title(self, text):  # set the window title (and the title of the program's own title bar, when there is one)
+        self.set_title(text)  # normal window title (task bar, Alt-Tab)
+        if self.header is not None:  # the program draws its own title bar
+            self.header.set_title("" if text == APP_TITLE else text)  # the normal title stays empty, only notices show in the middle
+
     def show_copy_notice(self, message, seconds=3):  # show a short notice in the window title (3 seconds unless told otherwise), then restore the normal title
-        self.set_title(APP_TITLE + " - " + message)  # notice in the title bar
+        self.show_title(APP_TITLE + " - " + message)  # notice in the title bar
         self.copy_notice_id = getattr(self, "copy_notice_id", 0) + 1  # a newer notice replaces an older one
         notice_id = self.copy_notice_id  # remember which notice this is
 
         def restore():  # runs once after 3 seconds
             if notice_id == self.copy_notice_id:  # only if no newer notice has appeared
-                self.set_title(APP_TITLE)  # back to the normal title
+                self.show_title(APP_TITLE)  # back to the normal title
             return False  # do not repeat
         GLib.timeout_add_seconds(seconds, restore)  # schedule it
 
@@ -986,7 +1022,8 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         self.resize(width, height)  # width of half the screen, full usable height
         self.move(left, top)  # left or right edge
         from gi.repository import GLib  # timer, imported here so the top of the program stays unchanged
-        GLib.timeout_add(200, self.fit_frame, left, top, width, height)  # later, when the title bar exists, make the whole frame fit
+        if self.header is None:  # with the program's own title bar the size already includes it, so no correction is needed
+            GLib.timeout_add(200, self.fit_frame, left, top, width, height)  # later, when the title bar exists, make the whole frame fit
 
     def fit_frame(self, left, top, width, height):  # shrink the window by the size of its title bar and borders so the frame fits the half exactly
         try:  # never let a placement detail stop the program
