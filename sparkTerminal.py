@@ -5,7 +5,8 @@
 # close button on every tab (asks first when a program is still running in it), window icon,
 # copy and paste (Ctrl+Shift+C / Ctrl+Shift+V and a right-click menu inside the terminal)
 # directories shown bold and italic by ls and other LS_COLORS tools (only inside sparkTerminal)
-# MIT License, copyright Shrinivas Kodati (see LICENSE in the repo root)
+# Copyright 2026 Shrinivas Kodati. Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repo root).
+# SPDX-License-Identifier: Apache-2.0
 
 import configparser  # read and write the program's own settings file
 import getpass  # user name for the live preview
