@@ -4,7 +4,8 @@
 # Keeps your settings (~/.config/sparkTerminal). Never uses sudo and never touches other programs or launchers.
 # Works from the repo folder or from the installed program folder (the installer copies it there).
 # Options: --dry-run (show what would happen), --help
-# MIT License, copyright Shrinivas Kodati (see LICENSE)
+# Copyright 2026 Shrinivas Kodati. Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+# SPDX-License-Identifier: Apache-2.0
 
 set -euo pipefail  # stop on errors, on unset variables and on failures inside pipes
 
@@ -16,7 +17,7 @@ main() {  # everything runs inside a function, so bash has read the whole script
     local DESKTOP_DIR  # the Desktop folder
     DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"  # also works with translated folder names
     local DESKTOP_FILE="$DESKTOP_DIR/$APP.desktop"  # Desktop icon
-    local FILES=("sparkTerminal.py" "sparkTerminalIcon.svg" "sparkTerminal_white.svg" "uninstallSparkTerminal.sh" "LICENSE" "LOGO-LICENSE.md")  # files the installer copies
+    local FILES=("sparkTerminal.py" "sparkTerminalIcon.svg" "sparkTerminal_white.svg" "uninstallSparkTerminal.sh" "LICENSE" "NOTICE" "LOGO-LICENSE.md")  # files the installer copies
     local DRY_RUN=0  # 1 = only show the actions
 
     while [ $# -gt 0 ]; do  # read the options

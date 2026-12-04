@@ -4,7 +4,8 @@
 # ~/.local/share/applications/sparkTerminal.desktop and ~/.local/state/sparkTerminal (install record, backups).
 # It never uses sudo, never installs system packages and never changes other programs or launchers.
 # Options: --dry-run (show what would happen), --remove (runs uninstallSparkTerminal.sh), --folder DIR (skip the folder picker), --help
-# MIT License, copyright Shrinivas Kodati (see LICENSE in the repo root)
+# Copyright 2026 Shrinivas Kodati. Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repo root).
+# SPDX-License-Identifier: Apache-2.0
 
 set -euo pipefail  # stop on errors, on unset variables and on failures inside pipes
 
@@ -123,6 +124,7 @@ do_install() {  # copy the program, then create the launchers
     for f in "${PROGRAM_FILES[@]}"; do [ -f "$SCRIPT_DIR/$f" ] || { say "Missing $SCRIPT_DIR/$f (run the installer from the repo's terminal folder)."; exit 1; }; done  # source files present
     [ -f "$REPO_DIR/LICENSE" ] || { say "Missing $REPO_DIR/LICENSE."; exit 1; }  # licence file present
     [ -f "$REPO_DIR/LOGO-LICENSE.md" ] || { say "Missing $REPO_DIR/LOGO-LICENSE.md."; exit 1; }  # logo notice present
+    [ -f "$REPO_DIR/NOTICE" ] || { say "Missing $REPO_DIR/NOTICE."; exit 1; }  # notice file present
 
     local parent  # chosen parent folder
     parent="$(choose_parent)" || true  # Cancel in the picker is handled below
@@ -147,7 +149,8 @@ do_install() {  # copy the program, then create the launchers
     if [ -e "$target/sparkTerminal.py" ]; then backup "$target"; fi  # an older install in the same place is kept as a backup
     run mkdir -p "$target"  # create the program folder
     for f in "${PROGRAM_FILES[@]}"; do run cp "$SCRIPT_DIR/$f" "$target/$f"; done  # copy program and icon
-    run cp "$REPO_DIR/LICENSE" "$target/LICENSE"  # copy the licence (MIT requires it with copies)
+    run cp "$REPO_DIR/LICENSE" "$target/LICENSE"  # copy the licence (Apache 2.0, section 4, requires a copy of it with redistributed copies)
+    run cp "$REPO_DIR/NOTICE" "$target/NOTICE"  # copy the notice file (section 4 also asks to pass on its attribution text)
     run cp "$REPO_DIR/LOGO-LICENSE.md" "$target/LOGO-LICENSE.md"  # copy the logo notice next to the logo
     run chmod 755 "$target/sparkTerminal.py" "$target/uninstallSparkTerminal.sh"  # make the program and the uninstaller runnable
     backup "$MENU_FILE"  # keep an existing menu entry as a backup
