@@ -5,6 +5,7 @@
 # close button on every tab (asks first when a program is still running in it), window icon,
 # copy and paste (Ctrl+Shift+C / Ctrl+Shift+V and a right-click menu inside the terminal)
 # directories shown bold and italic by ls and other LS_COLORS tools (only inside sparkTerminal)
+# the X of the window asks before the program closes; tab titles take the text colour of their tab; changed defaults reach open tabs that still use the old default
 # Copyright 2026 Shrinivas Kodati. Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repo root).
 # SPDX-License-Identifier: Apache-2.0
 
@@ -356,12 +357,57 @@ notebook.spark-light > header.top button {
 """  # style of the tab row (the spark-light rules apply while the tab in front uses the light theme): every tab is a box, the active tab is lighter with a green line on top (colours follow the desktop theme)
 
 
+PER_TAB_KEYS = ("prompt_style", "system_name", "theme", "text_colour", "prompt_colour", "font_size")  # the settings every tab keeps for itself (the gear sets the starting value of each)
+PROMPT_KEYS = ("prompt_style", "system_name", "theme", "text_colour", "prompt_colour")  # the settings that change the prompt line, which shows the change at the next prompt
+
+
+def follow_new_defaults(old, new, settings):  # moves one tab's settings to the new defaults where the tab still used the old default; returns the names of the settings that moved
+    changed = []  # names of the settings that moved
+    for key in PER_TAB_KEYS:  # every per-tab setting
+        if new[key] != old[key] and settings[key] == old[key]:  # the default changed and this tab never moved away from it
+            settings[key] = new[key]  # the tab follows the new default
+            changed.append(key)  # remember it
+    return changed  # empty when nothing moved for this tab
+
+
+def close_question(tab_count, running_count):  # the two texts of the question asked when the whole program is closed (title, detail)
+    title = "Close sparkTerminal?"  # the question
+    detail = "%d tab%s will be closed." % (tab_count, "" if tab_count == 1 else "s")  # how many tabs go
+    if running_count:  # a program is still running somewhere
+        detail += " A program is still running in %d tab%s; closing stops %s." % (running_count, "" if running_count == 1 else "s", "it" if running_count == 1 else "them")  # say where and what happens
+    return title, detail  # shown in the box
+
+
+def tab_colour_class(shade, name):  # style class of a tab title or x button: shade set (dark or light) and text colour name
+    return "spark-tc-" + shade + "-" + name  # e.g. spark-tc-dark-green
+
+
+def tab_line_class(shade, name):  # style class of the tab row for the colour of the line on top of the front tab
+    return "spark-tl-" + shade + "-" + name  # e.g. spark-tl-dark-green
+
+
+def tab_colour_css():  # style rules that colour tab titles and x buttons like the text of their terminal, and the line on top of the front tab
+    rules = []  # the rule texts
+    for shade in ("dark", "light"):  # shade set for a dark tab row and for a light tab row
+        for name, hexcolour in TEXT_RGB[shade].items():  # one set of rules per text colour
+            rules.append("notebook > header.top > tabs > tab label.%s { color: %s; }" % (tab_colour_class(shade, name), hexcolour))  # the tab title
+            rules.append("notebook > header.top > tabs > tab button.%s { color: %s; }" % (tab_colour_class(shade, name), hexcolour))  # the x button of the tab
+            rules.append("notebook.%s > header.top > tabs > tab:checked { border-top-color: %s; }" % (tab_line_class(shade, name), hexcolour))  # the line on top of the front tab
+    return "\n".join(rules) + "\n"  # all rules as one text
+
+
 def apply_tab_style():  # gives the tabs their box look; used only inside this program
     try:  # a theme or GTK problem must never stop the program
         provider = Gtk.CssProvider()  # holds the style text
         provider.load_from_data(TAB_CSS.encode("utf-8"))  # read the style
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)  # apply it to this program only
     except Exception:  # style not applied: the tabs keep the theme look
+        pass  # nothing else to do
+    try:  # the text-colour rules get their own style holder: if they were refused, the box look above stays
+        colour_provider = Gtk.CssProvider()  # holds the text-colour rules
+        colour_provider.load_from_data(tab_colour_css().encode("utf-8"))  # read them
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), colour_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)  # applied after the box look and with a higher priority, so they win
+    except Exception:  # not applied: the tabs keep their normal colours
         pass  # nothing else to do
 
 
@@ -450,7 +496,7 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         plus_button.connect("clicked", self.on_new_tab_clicked)  # clicking it opens the new-tab box
         gear_button = Gtk.Button.new_from_icon_name("emblem-system-symbolic", Gtk.IconSize.MENU)  # gear button for program defaults
         gear_button.set_relief(Gtk.ReliefStyle.NONE)  # flat look
-        gear_button.set_tooltip_text("Default settings for new tabs (open tabs keep their own settings)")  # hint on hover
+        gear_button.set_tooltip_text("Default settings: used by new tabs and by open tabs that still use the old default (a tab you changed keeps its own)")  # hint on hover
         gear_button.connect("clicked", self.on_defaults_clicked)  # clicking it opens the defaults box
         plus_box.pack_start(plus_button, False, False, 0)  # the "+" goes into its own holder
         gear_box.pack_start(gear_button, False, False, 0)  # the gear goes into its own holder
@@ -461,6 +507,8 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
 
         self.connect("key-press-event", self.on_key_press)  # listen for the keyboard shortcuts
         self.connect("destroy", Gtk.main_quit)  # closing the window ends the program
+        self.connect("delete-event", self.on_delete_event)  # the X button (and Alt+F4) asks before the program closes
+        self.watch_desktop_scheme()  # tabs on the Auto theme follow GNOME's light/dark switch while the program runs
 
         self.tab_counter += 1  # count the first tab
         command, folder, notice = None, None, ""  # what the first tab runs, where it starts, and a message when a request is not followed
@@ -917,6 +965,7 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         event_box.connect("button-press-event", self.on_tab_label_clicked, scroller)  # handle the mouse clicks
         close_button = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU)  # small x button
         close_button.set_relief(Gtk.ReliefStyle.NONE)  # flat look, like other tab close buttons
+        record["close_button"] = close_button  # remembered so that its colour can follow the text colour of the tab
         close_button.set_focus_on_click(False)  # clicking it does not take the keyboard away from the terminal
         close_button.set_tooltip_text("Close this tab (Ctrl+Shift+W)")  # hint on hover
         close_button.connect("clicked", lambda _b: self.close_tab(scroller))  # clicking it closes this tab
@@ -935,6 +984,43 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
                 context.remove_class("spark-light")  # back to the normal tab row style
         except Exception:  # not possible: keep the current look
             pass  # nothing else to do
+        try:  # a style problem must never stop the program
+            self.refresh_tab_colours(settings)  # tab titles, x buttons and the top line take the text colour of their tab
+        except Exception:  # not possible: keep the current look
+            pass  # nothing else to do
+
+    def refresh_front_look(self):  # tab row look and tab colours for the tab that is in front now
+        scroller = self.current_scroller()  # the tab in front, or None
+        record = self.tabs.get(scroller) if scroller is not None else None  # its information
+        self.set_tab_bar_theme(record["settings"] if record else None)  # light or normal tab row, and the tab colours
+
+    def tab_row_is_light(self, front_settings):  # True when the tab row is light, so that the dark shades of the text colours are the readable ones
+        if front_settings is not None and effective_theme(front_settings) == "light":  # the program draws a light row while the tab in front is light
+            return True  # light row
+        try:  # otherwise the row follows the desktop theme: look at its background colour
+            found, colour = self.notebook.get_style_context().lookup_color("theme_bg_color")  # the desktop's background colour
+            if found:  # the theme has that colour
+                return (0.2126 * colour.red + 0.7152 * colour.green + 0.0722 * colour.blue) > 0.5  # brighter than half: a light row
+        except Exception:  # lookup not possible
+            pass  # use the default below
+        return False  # unknown: treat the row as dark (the agreed default look)
+
+    def set_tab_class(self, widget, prefix, new_class):  # gives a widget exactly one style class that starts with the prefix
+        context = widget.get_style_context()  # style information of the widget
+        for old in context.list_classes():  # every class the widget has now
+            if old.startswith(prefix) and old != new_class:  # an older class of the same kind
+                context.remove_class(old)  # take it away
+        context.add_class(new_class)  # add the wanted one (adding it twice is harmless)
+
+    def refresh_tab_colours(self, front_settings):  # titles and x buttons take the text colour of their tab; the line on top of the front tab takes the colour of the front tab
+        shade = "light" if self.tab_row_is_light(front_settings) else "dark"  # the shade set that is readable on the tab row
+        for record in self.tabs.values():  # every open tab
+            name = record["settings"]["text_colour"]  # this tab's text colour
+            for widget in (record.get("label"), record.get("close_button")):  # the title and the x button
+                if widget is not None:  # the widget exists
+                    self.set_tab_class(widget, "spark-tc-", tab_colour_class(shade, name))  # colour class of this tab
+        if front_settings is not None:  # a tab is in front
+            self.set_tab_class(self.notebook, "spark-tl-", tab_line_class(shade, front_settings["text_colour"]))  # colour of the line on top of the front tab
 
     def on_page_switched(self, _notebook, page, _number):  # another tab came to the front
         record = self.tabs.get(page)  # that tab's information (None while a tab is being built)
@@ -997,10 +1083,13 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         name, settings = result  # chosen name and settings
         if name:  # empty name keeps the old one
             self.tab_label(scroller).set_text(name)  # new tab name
+        prompt_changed = any(settings[key] != record["settings"][key] for key in PROMPT_KEYS)  # does the prompt look different now?
         record["settings"] = settings  # remember the new settings for this tab
         apply_look(record["terminal"], settings)  # colours and font change at once
-        self.set_tab_bar_theme(settings)  # the tab row follows the new theme
+        self.refresh_front_look()  # the tab row and the tab colours follow the tab in front
         self.write_prompt_file(record)  # the prompt changes at the next prompt (press Enter)
+        if prompt_changed:  # a prompt shows the change only when it is drawn again
+            self.show_copy_notice("prompt changes at the next prompt (press Enter)", 5)  # tell the user for 5 seconds
 
     def on_new_tab_clicked(self, _button=None):  # "+" button or Ctrl+Shift+T
         suggested = f"Shell {self.tab_counter + 1}"  # suggested name
@@ -1041,12 +1130,23 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
         return False  # run only once
 
     def on_defaults_clicked(self, _button=None):  # gear button: defaults for new tabs
-        result = self.settings_dialog("Default settings for new tabs", self.defaults, BUILT_IN_DEFAULTS, "Apply")  # Reset = agreed built-in defaults
+        result = self.settings_dialog("Default settings", self.defaults, BUILT_IN_DEFAULTS, "Apply")  # Reset = agreed built-in defaults
         if result is None:  # Cancel
             return  # nothing changes
         old_half = (self.defaults.get("half_screen"), self.defaults.get("half_side"))  # half-screen choice before the change
-        self.defaults = result[1]  # new defaults (open tabs keep their own settings)
+        old_defaults = self.defaults  # the defaults before the change: open tabs that still use them follow the new ones
+        self.defaults = result[1]  # new defaults for new tabs
         save_defaults(self.defaults)  # save to ~/.config/sparkTerminal/settings.conf
+        prompt_changed = False  # becomes True when an open tab gets a new prompt setting
+        for record in self.tabs.values():  # every open tab
+            moved = follow_new_defaults(old_defaults, self.defaults, record["settings"])  # settings of this tab that followed the new defaults
+            if moved:  # something changed for this tab
+                apply_look(record["terminal"], record["settings"])  # colours and font change at once
+                self.write_prompt_file(record)  # the prompt changes at the next prompt (press Enter)
+                prompt_changed = prompt_changed or any(key in PROMPT_KEYS for key in moved)  # remember that a prompt setting moved
+        self.refresh_front_look()  # tab row and tab colours follow the tab in front
+        if prompt_changed:  # a prompt shows the change only when it is drawn again
+            self.show_copy_notice("prompt changes at the next prompt (press Enter)", 5)  # tell the user for 5 seconds
         if (self.defaults["half_screen"], self.defaults["half_side"]) != old_half:  # the half-screen choice was changed
             self.place_on_half()  # move and resize the open window at once
 
@@ -1129,6 +1229,37 @@ class SparkTerminalWindow(Gtk.Window):  # the main window of the program
             except OSError:  # process already gone
                 pass  # nothing to do
         self.on_shell_exited(None, 0, scroller)  # remove the tab and its private files now
+
+    def on_delete_event(self, _widget, _event):  # the X button (or Alt+F4) was used: ask before the whole program closes
+        count = len(self.tabs)  # tabs open now
+        running = sum(1 for record in self.tabs.values() if self.program_running(record))  # tabs where a program (not just the prompt) runs
+        title, detail = close_question(count, running)  # the plain-language texts
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE, text=title)  # warning box on top of the window
+        dialog.format_secondary_text(detail)  # how many tabs, and what is still running
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)  # keep the program open
+        dialog.add_button("Close", Gtk.ResponseType.OK)  # close it
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)  # Enter keeps the program open
+        response = dialog.run()  # wait for a button
+        dialog.destroy()  # close the box
+        return response != Gtk.ResponseType.OK  # True stops the closing, False lets it go on
+
+    def watch_desktop_scheme(self):  # lets tabs on the Auto theme follow GNOME's light/dark setting while the program runs (the setting is only read)
+        try:  # a missing setting must never stop the program
+            source = Gio.SettingsSchemaSource.get_default()  # list of the installed settings schemas
+            schema = source.lookup("org.gnome.desktop.interface", True) if source is not None else None  # look first: opening a missing schema would crash the program
+            if schema is None or not schema.has_key("color-scheme"):  # older or other desktop
+                return  # nothing to watch
+            self.desktop_settings = Gio.Settings.new("org.gnome.desktop.interface")  # kept as an attribute so that it stays alive
+            self.desktop_settings.connect("changed::color-scheme", self.on_desktop_scheme_changed)  # call us when GNOME switches
+        except Exception:  # not possible: Auto then follows GNOME only when a setting is applied, as before
+            pass  # nothing else to do
+
+    def on_desktop_scheme_changed(self, _settings, _key):  # GNOME switched between light and dark
+        for record in self.tabs.values():  # every open tab
+            if record["settings"]["theme"] == "auto":  # only tabs on the Auto theme follow
+                apply_look(record["terminal"], record["settings"])  # colours change at once
+                self.write_prompt_file(record)  # the prompt colour depends on the theme: new prompt at the next prompt
+        self.refresh_front_look()  # tab row and tab colours follow the tab in front
 
     def on_shell_exited(self, _terminal, _status, scroller):  # called when the shell in a tab ends, or by close_tab
         if scroller not in self.tabs:  # already removed (e.g. closed with the x, then bash reported its end)
